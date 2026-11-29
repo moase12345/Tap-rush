@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tap Rush – משחק קליקים מול כולם</title>
+<meta name="description" content="30 שניות, כמה שיותר בועות. שחקו מול כל העולם ותראו את הניקוד של כולם.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;700;900&display=swap" rel="stylesheet">
+<!-- AdSense: בטל הערה והחלף ca-pub-XXXXXXXXXXXXXXXX אחרי שגוגל מאשרת את האתר -->
+<!-- <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX" crossorigin="anonymous"></script> -->
+<style>
+:root{--bg:#fff3b0;--ink:#1b1f3b;--pink:#ff4f8b;--card:#fffdf0;--mint:#2ec4b6}
+*{box-sizing:border-box}
+body{margin:0;font-family:Rubik,system-ui,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh}
+header{text-align:center;padding:20px 12px 4px}
+h1{margin:0;font-size:clamp(2rem,7vw,3.4rem);font-weight:900;letter-spacing:-1px}
+header p{margin:4px 0 0}
+main{max-width:980px;margin:0 auto;padding:12px;display:grid;gap:16px;grid-template-columns:1fr}
+@media(min-width:800px){main{grid-template-columns:1.3fr 1fr}}
+.panel{background:var(--card);border:3px solid var(--ink);border-radius:18px;padding:16px;box-shadow:6px 6px 0 var(--ink)}
+.hud{display:flex;justify-content:space-between;font-weight:700;font-size:1.3rem;margin-bottom:10px}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.hole{aspect-ratio:1;border-radius:50%;background:#e9dfa0;border:3px solid var(--ink);position:relative;cursor:pointer;touch-action:manipulation}
+.hole.on::after{content:"";position:absolute;inset:12%;border-radius:50%;background:var(--pink);border:3px solid var(--ink);animation:pop .12s ease-out}
+@keyframes pop{from{transform:scale(.3)}to{transform:scale(1)}}
+button{font:inherit;font-weight:700;background:var(--pink);color:#fff;border:3px solid var(--ink);border-radius:12px;padding:10px 20px;cursor:pointer;box-shadow:3px 3px 0 var(--ink)}
+button:focus-visible,.hole:focus-visible,input:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+input{font:inherit;padding:10px;border:3px solid var(--ink);border-radius:12px;width:100%;margin-bottom:10px;background:#fff}
+#msg{text-align:center;margin:12px 0 0;min-height:1.5em;font-weight:700}
+ol{margin:0;padding:0 24px 0 0}
+li{padding:5px 0;border-bottom:1px dashed #c9bd7a;display:flex;justify-content:space-between}
+li.me{background:#ffe0ec;border-radius:6px;padding-inline:6px}
+h2{margin:0 0 8px}
+.ad{max-width:980px;margin:8px auto;padding:0 12px;text-align:center;min-height:90px}
+.ad-ph{border:2px dashed #b3a655;border-radius:12px;padding:30px;color:#7d7230;font-size:.9rem}
+footer{text-align:center;padding:20px;font-size:.85rem}
+@media(prefers-reduced-motion:reduce){.hole.on::after{animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Tap Rush</h1>
+  <p>לחצו על הבועות הורודות. 30 שניות. כל העולם רואה את הניקוד שלכם.</p>
+</header>
+
+<div class="ad" id="ad-top">
+  <!-- הדבק כאן יחידת מודעה מ-AdSense במקום ה-placeholder -->
+  <div class="ad-ph">מקום למודעה (באנר עליון)</div>
+</div>
+
+<main>
+  <section class="panel" aria-label="המשחק">
+    <div class="hud"><span>זמן: <b id="time">30</b></span><span>ניקוד: <b id="score">0</b></span></div>
+    <div id="grid"></div>
+    <p id="msg">הקלידו כינוי ולחצו התחל</p>
+    <input id="name" maxlength="16" placeholder="הכינוי שלך" autocomplete="nickname">
+    <button id="start" type="button">התחל משחק</button>
+  </section>
+
+  <aside class="panel" aria-label="לוח תוצאות">
+    <h2>20 המובילים</h2>
+    <ol id="board"><li>טוען…</li></ol>
+    <div class="ad" style="padding:12px 0 0;min-height:0">
+      <div class="ad-ph" style="padding:60px 10px">מקום למודעה (צד)</div>
+    </div>
+  </aside>
+</main>
+
+<footer><a href="/privacy.html">מדיניות פרטיות</a></footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const grid = $('grid'), holes = [];
+for (let i = 0; i < 9; i++) {
+  const h = document.createElement('div');
+  h.className = 'hole'; h.tabIndex = 0; h.setAttribute('role', 'button');
+  h.onpointerdown = () => hit(i);
+  h.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hit(i); } };
+  grid.appendChild(h); holes.push(h);
+}
+let score = 0, left = 30, active = -1, running = false, tick, spawn, myName = '';
+try { $('name').value = localStorage.getItem('tr_name') || ''; } catch (e) {}
+
+function show(i) {
+  holes.forEach(h => h.classList.remove('on'));
+  active = i; if (i >= 0) holes[i].classList.add('on');
+}
+function next() {
+  let i; do { i = Math.floor(Math.random() * 9); } while (i === active);
+  show(i);
+  // מהיר יותר ככל שהזמן נגמר
+  spawn = setTimeout(next, 450 + left * 15);
+}
+function hit(i) {
+  if (!running || i !== active) return;
+  score++; $('score').textContent = score;
+  clearTimeout(spawn); next();
+}
+function start() {
+  const n = $('name').value.trim();
+  if (!n) { $('msg').textContent = 'צריך כינוי כדי להתחיל'; $('name').focus(); return; }
+  myName = n.slice(0, 16);
+  try { localStorage.setItem('tr_name', myName); } catch (e) {}
+  score = 0; left = 30; running = true;
+  $('score').textContent = 0; $('time').textContent = 30;
+  $('msg').textContent = 'לחצו על הבועות!'; $('start').disabled = true;
+  next();
+  tick = setInterval(() => {
+    left--; $('time').textContent = left;
+    if (left <= 0) end();
+  }, 1000);
+}
+async function end() {
+  running = false; clearInterval(tick); clearTimeout(spawn); show(-1);
+  $('msg').textContent = 'נגמר! הניקוד שלך: ' + score + '. שולח…';
+  try {
+    const r = await fetch('/api/scores', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: myName, score }) });
+    if (r.status === 429) $('msg').textContent = 'הניקוד ' + score + ' לא נשמר: חכו כמה שניות בין משחקים';
+    else if (r.ok) { render(await r.json()); $('msg').textContent = 'הניקוד ' + score + ' נשמר. שוב?'; }
+    else $('msg').textContent = 'שגיאה בשמירת הניקוד';
+  } catch (e) { $('msg').textContent = 'אין חיבור לשרת, הניקוד לא נשמר'; }
+  $('start').disabled = false; $('start').textContent = 'שחק שוב';
+}
+function render(list) {
+  const b = $('board'); b.innerHTML = '';
+  if (!list.length) { b.innerHTML = '<li>עדיין אין תוצאות. תהיו הראשונים!</li>'; return; }
+  list.forEach(e => {
+    const li = document.createElement('li');
+    if (e.name === myName) li.className = 'me';
+    const a = document.createElement('span'); a.textContent = e.name;
+    const s = document.createElement('b'); s.textContent = e.score;
+    li.append(a, s); b.appendChild(li);
+  });
+}
+async function load() {
+  try { render(await (await fetch('/api/scores')).json()); } catch (e) {}
+}
+$('start').onclick = start;
+load(); setInterval(load, 5000);
+</script>
+</body>
+</html>
